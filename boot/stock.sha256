@@ -1,0 +1,9 @@
+f11d37eea0fecc36b53fc2ab4027c4f8af7bc993da154e7efc78256dafe21647  /usr/share/omarchy/default/splash/ui/Splash.qml
+3669d1322c51b0d6fc5a1dd08d08c2c0ad75deb9465c60241fc198d3b40a6662  /usr/share/omarchy/default/splash/ui/Password.qml
+6d1002cdeba80b826abcfcb47a455eacae32a7e6f4e3ce60b8feb567c3746d41  /usr/share/omarchy/default/splash/ui/SplashColors.qml
+7efbf6ad3e183836bee11bfff9a4af5e27350fe0e1422688039e5683ae18092d  /usr/share/omarchy/default/splash/ui/greeter.qml
+0c62680102c0e61d431ab54c3cd4548a4fddd7b1da1321c66ba7ea434259fa14  /usr/share/omarchy/default/splash/ui/shell.qml
+9d1ad8bb0d4d3bb7a833bf9e7897553cbc5b84b20bf8281bcb9e1266efaeaa51  /etc/initcpio/install/omarchy-splash
+de9f5b3054043a6b9e47af0dd3f08a01aaf6e74e79760d5b49ff17545fcf2ed7  /usr/lib/systemd/system/greetd.service
+bfdb6eef84bd404a3c9586ed8a45199dff02f2b7c7ce4be5102bb55284f53f56  /usr/bin/omarchy-launch-shell
+b935362ca881daab0d3447e0c71293ff0cd8b35c262db60eb14c77778454dd04  /usr/share/omarchy/shell/startup-cover.qml

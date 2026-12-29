@@ -1,6 +1,6 @@
 # Three Stones
 
-An ASCII lock screen for [Omarchy](https://omarchy.org). Two pillars and a lintel frame the clock and password prompt. Unlock and the stones pass by as your wallpaper grows to fill the screen. Your windows fade into view at their normal size.
+A theme-aware ASCII lock screen for [Omarchy](https://omarchy.org). Two stone pillars and a lintel frame the clock and password prompt. Unlock and the stones pass by as your wallpaper grows to fill the screen. An optional [boot and login extension](docs/boot.md) brings the same doorway to startup and sign-in.
 
 ![Three Stones opening onto a moonlit mountain lake and a simulated desktop](preview.gif)
 
@@ -10,7 +10,9 @@ The drawing stays still while you type. The 1.1-second animation starts after a 
 
 ## Before installing
 
-Three Stones is a replacement for the **Omarchy session lock**. It leaves the boot prompt, login greeter and PAM configuration alone. It runs inside the shell, handles password input and uses Omarchy’s password and fingerprint services. Review the code before enabling it. Use one lock replacement at a time and change plugins only while unlocked.
+The **session lock** runs inside the shell, handles password input and uses Omarchy’s password and fingerprint services. Review the code before enabling it. Use one lock replacement at a time and change plugins only while unlocked.
+
+The plugin installation below leaves boot and login alone. The **optional system extension** requires separate administrator approval, installs a boot image hook and a login service configuration, and rebuilds boot images. Both components keep the existing PAM configuration.
 
 Tested on **Omarchy 4.6.3** with its packaged Quickshell, Hyprland, lock service and JetBrainsMono Nerd Font. Use the standard Omarchy desktop packages. Fingerprints require an existing Omarchy enrollment. Video posters use Omarchy’s own helper and `ffmpegthumbnailer`. The shader is precompiled. No build step, network service or Aether installation is required.
 
@@ -37,6 +39,16 @@ Confirm that `passwordPam` is `true` and `realScreens` is positive before lockin
 
 For a visual preview, run `omarchy-shell lock preview`. Click to dismiss it, or run `omarchy-shell lock hidePreview` from another terminal. The preview ignores typing. Use the normal lock shortcut to try the full transition.
 
+## Optional boot and login
+
+| Encrypted disk at startup | Account login after logout |
+| --- | --- |
+| ![Two ASCII pillars around the disk passphrase field](docs/boot.png) | ![The same doorway with the clock and account password field](docs/login.png) |
+
+Omarchy keeps its own disk unlock and account login prompts. The startup cover holds the doorway in place until the desktop is ready, then opens onto your wallpaper. Automatic sign-in stays as configured. The wallpaper stays on the desktop side of the handoff.
+
+Read the [installation, compatibility and recovery guide](docs/boot.md) before installing. Upgrading or removing the session lock leaves this extension in place. To remove the system extension, follow the [separate removal steps](docs/boot.md#removal).
+
 ## Themes and motion
 
 The stones take their highlights from the foreground and their shading from the accent. Three Stones follows Omarchy’s current palette, including custom themes. In Aether, use **Apply theme** to activate a palette. The password prompt, clock and status text adjust for contrast.
@@ -53,7 +65,7 @@ The passage is on by default, including when desktop animations are disabled. Se
 
 The visual layer accepts no input. Your desktop is already unlocked during the transition, so keystrokes and clicks go to your applications. Software rendering uses a simpler tinted zoom.
 
-## Updates and removal
+## Session lock updates and removal
 
 This plugin includes a copy of the Omarchy lock service. It does **not** inherit later authentication fixes automatically. After upgrading Omarchy, rerun `bash ~/.config/omarchy/plugins/io.github.betnbd.three-stones/tests/check.sh`. If it reports a mismatch, switch back to the stock lock until compatibility is confirmed. Review changes before updating the plugin.
 

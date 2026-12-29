@@ -1,0 +1,12 @@
+#!/bin/sh
+# Omarchy prepends its own bin directory on startup. The UWSM session
+# supplies this single-command shim for the selected account only.
+base=/usr/local/share/omarchy-three-stones
+if [ "$#" = 3 ] && [ "$1" = -n ] && [ "$2" = -p ] &&
+   [ "$3" = /usr/share/omarchy/shell/startup-cover.qml ] &&
+   [ "${OMARCHY_PATH:-}" = /usr/share/omarchy ] &&
+   /usr/bin/sha256sum --check --status "$base/stock.sha256" &&
+   /usr/bin/sha256sum --check --status "$base/desktop.sha256"; then
+  exec /usr/bin/quickshell -n -p "$base/desktop/startup-cover.qml"
+fi
+exec /usr/bin/quickshell "$@"

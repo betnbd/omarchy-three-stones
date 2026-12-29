@@ -1,0 +1,22 @@
+#!/bin/bash
+# Build-only hook, after Omarchy's own splash hook. Do not add a runtime script.
+build() {
+  local base=/usr/local/share/omarchy-three-stones
+  local ui=/usr/lib/omarchy-splash/ui
+
+  if [[ -z ${BUILDROOT:-} || ! -f $BUILDROOT$ui/Splash.qml ]] ||
+    ! cmp -s "$BUILDROOT$ui/Splash.qml" /usr/share/omarchy/default/splash/ui/Splash.qml ||
+    ! /usr/bin/sha256sum --check --status "$base/stock.sha256" ||
+    ! /usr/bin/sha256sum --check --status "$base/boot.sha256"; then
+    warning 'Three Stones unavailable or changed. Keeping the stock boot splash.'
+    return 0
+  fi
+
+  add_file "$base/frame/StoneFrame.qml" "$ui/StoneFrame.qml" 644 || return 1
+  add_file "$base/frame/stones.png" "$ui/stones.png" 644 || return 1
+  add_file "$base/boot/Splash.qml" "$ui/Splash.qml" 644 || return 1
+}
+
+help() {
+  echo 'Adds Three Stones artwork to the stock Omarchy unlock screen.'
+}

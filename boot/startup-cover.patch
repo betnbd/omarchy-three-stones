@@ -1,0 +1,114 @@
+--- startup-cover.qml
++++ startup-cover.qml
+@@ -41,6 +41,30 @@
+   property real finish: 0
+   readonly property real progress: fakeProgress + (1 - fakeProgress) * finish
+   property real coverOpacity: 1
++  property real travel: 0
++
++  // The boot image and greeter never see the wallpaper or a home directory.
++  // Only resolve the user's current still once the desktop session exists.
++  FileView {
++    id: motion
++    path: Quickshell.env("HOME") + "/.config/omarchy/three-stones-motion"
++    blockLoading: true
++    printErrors: false
++  }
++  readonly property string preference: motion.text().trim().toLowerCase()
++  readonly property int passageTime: setupPicture || preference === "off" ? 0
++    : preference === "system" ? Style.duration(1100) : 1100
++  property url wallpaper: ""
++  Process {
++    running: root.passageTime > 0
++    command: ["/usr/bin/readlink", "-e", "--", Quickshell.env("HOME") + "/.local/state/omarchy/current/background"]
++    stdout: StdioCollector {
++      onStreamFinished: {
++        const image = text.replace(/\n$/, "")
++        if (image && !Util.isVideoPath(image) && !reveal.running) root.wallpaper = Util.fileUrl(image)
++      }
++    }
++  }
+ 
+   // The mode and scale ("W H SCALE") the boot splash used while drawing on a
+   // firmware framebuffer (default/splash/session), or null on native KMS.
+@@ -112,12 +136,22 @@
+       easing.type: Easing.OutQuad
+     }
+ 
+-    NumberAnimation {
+-      target: root
+-      property: "coverOpacity"
+-      to: 0
+-      duration: Style.duration(420)
+-      easing.type: Easing.OutCubic
++    ParallelAnimation {
++      NumberAnimation {
++        target: root
++        property: "travel"
++        to: root.passageTime > 0 ? 1 : 0
++        duration: root.passageTime
++        easing.type: Easing.Bezier
++        easing.bezierCurve: [0.30, 0.32, 0.60, 0.91, 1, 1]
++      }
++      NumberAnimation {
++        target: root
++        property: "coverOpacity"
++        to: root.passageTime > 0 ? 1 : 0
++        duration: root.passageTime > 0 ? 0 : Style.duration(420)
++        easing.type: Easing.OutCubic
++      }
+     }
+ 
+     ScriptAction {
+@@ -168,7 +202,19 @@
+         if ("cursorShape" in WlrLayershell) WlrLayershell.cursorShape = Qt.BlankCursor
+       }
+ 
++      StartupPassage {
++        anchors.fill: parent
++        visible: !root.setupPicture
++        opacity: root.coverOpacity
++        progress: root.progress
++        showProgress: root.barShown
++        splashUnit: cover.splashUnit
++        travel: root.travel
++        wallpaper: root.wallpaper
++      }
++
+       Rectangle {
++        visible: !!root.setupPicture
+         anchors.fill: parent
+         color: Commons.Color.splashBackground
+         opacity: root.coverOpacity
+@@ -183,31 +229,6 @@
+           smooth: false
+           cache: false
+         }
+-
+-        Loader {
+-          id: logo
+-          active: !root.setupPicture
+-          anchors.centerIn: parent
+-          width: Math.min(810, Math.max(0, parent.width / cover.splashUnit - 80)) * cover.splashUnit
+-          height: width * 19 / 81
+-          source: Util.fileUrl(Quickshell.env("OMARCHY_PATH") + "/default/splash/ui/Logo.qml")
+-          onLoaded: item.color = Qt.binding(() => Commons.Color.splashAccent)
+-        }
+-
+-        Rectangle {
+-          visible: root.barShown
+-          width: 300 * cover.splashUnit
+-          height: 10 * cover.splashUnit
+-          x: (parent.width - width) / 2
+-          y: logo.y + logo.height + (40 + (48 - 10) / 2) * cover.splashUnit
+-          color: Qt.tint(Commons.Color.splashBackground, Qt.alpha(Commons.Color.splashForeground, 0.1))
+-
+-          Rectangle {
+-            width: Math.max(1, Math.round(300 * root.progress)) * cover.splashUnit
+-            height: parent.height
+-            color: Commons.Color.splashForeground
+-          }
+-        }
+       }
+     }
+   }

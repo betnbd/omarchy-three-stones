@@ -8,7 +8,7 @@ import qs.Commons
 // delay in releasing the session lock. Motion lives entirely on the desktop.
 Service {
   id: service
-  Component.onCompleted: console.log("Three Stones 1.2.1 loaded")
+  Component.onCompleted: console.log("Three Stones 1.3.0 loaded")
 
   // The passage can run independently of the desktop's window effects.
   // This preference is live, and contains only on, off, or system.

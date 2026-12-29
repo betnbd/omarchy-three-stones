@@ -1,0 +1,8 @@
+# Limit the launcher to the account that enabled this desktop transition.
+# Preserve custom Quickshell installations. The only command in bin is quickshell.
+if [ "$(/usr/bin/id -u)" = "@UID@" ] &&
+   [ "${OMARCHY_PATH:-}" = /usr/share/omarchy ] &&
+   [ "$(command -v quickshell)" = /usr/bin/quickshell ] &&
+   [ -x /usr/local/share/omarchy-three-stones/bin/quickshell ]; then
+  export PATH="/usr/local/share/omarchy-three-stones/bin:$PATH"
+fi

@@ -1,0 +1,158 @@
+--- Splash.qml
++++ Splash.qml
+@@ -2,9 +2,8 @@
+ import Quickshell
+ import Quickshell.Wayland
+
+-// One screen of the splash, laid out as the Omarchy Plymouth theme laid it
+-// out: the logo centred, the unlock field 40px under it with the lock to its
+-// left, and the progress bar where the field was. Clicking the eye inside the
++// One screen of the splash. The stock controls sit between the stones and
++// the progress bar takes the field's place. Clicking the eye inside the
+ // field's right edge (or pressing Tab) toggles showing the password instead of
+ // dots, and the keyboard in the bottom-right corner (or Shift+Tab) switches
+ // the layout it is typed in. The boot splash (shell.qml) and the login screen
+@@ -66,13 +65,21 @@
+     password.revealed = shown && field.visible
+   }
+
+-  Logo {
+-    id: logo
+-    anchors.centerIn: parent
+-    // Narrower than the logo on a portrait screen at scale 2.
+-    width: Math.min(810, parent.width - 80)
+-    height: width * 19 / 81
+-    color: window.colors.accent
++  // Keep the input, status and progress independent of the artwork. Even if
++  // the optional decoration cannot load, the native prompt stays available.
++  Loader {
++    id: frame
++    anchors.fill: parent
++    readonly property real span: Math.min(height, width / 0.90)
++    readonly property bool login: "user" in window.shell
++    readonly property real unit: Math.min(1.55, Math.max(0.66, span / 960))
++    source: Qt.resolvedUrl("StoneFrame.qml")
++    onLoaded: {
++      item.foreground = Qt.binding(() => window.colors.foreground)
++      item.accent = Qt.binding(() => window.colors.accent)
++      item.greeting = Qt.binding(() => frame.login && field.visible)
++      item.typeface = Qt.binding(() => mono.name)
++    }
+   }
+
+   Item {
+@@ -82,40 +89,75 @@
+       pointer.moved = false
+       window.reveal(false)
+     }
+-    width: 286
+-    height: 48
++    width: Math.max(120, Math.floor(Math.min(frame.span * .32, 304 * frame.unit)))
++    height: Math.max(36, Math.round(46 * frame.unit))
+     x: (parent.width - width) / 2
+-    y: logo.y + logo.height + 40
++    y: (parent.height - height) / 2 + Math.round(frame.span * .094)
+
+     readonly property color color: window.password.failed ? window.colors.error : window.colors.foreground
+     // Where the dots or the shown password stop, 8px before the eye.
+     readonly property real contentEnd: width - eye.anchors.rightMargin - eye.width - 8
+
+     Lock {
+-      anchors.right: parent.left
+-      anchors.rightMargin: 15
+-      anchors.verticalCenter: parent.verticalCenter
+-      height: parent.height * 0.8
++      visible: !frame.login
++      anchors.horizontalCenter: parent.horizontalCenter
++      y: (parent.height - height) / 2 - Math.round(frame.span * .141)
++      height: Math.min(frame.span * .064, 46 * frame.unit)
+       color: field.color
+       cutout: window.colors.background
+     }
+
+-    Rectangle {
+-      anchors.fill: parent
+-      color: Qt.rgba(0, 0, 0, 0.05)
+-      border.width: 2
+-      border.color: field.color
++    Text {
++      visible: !frame.login
++      anchors.horizontalCenter: parent.horizontalCenter
++      y: (parent.height - height) / 2 - Math.round(frame.span * .082)
++      text: "DISK UNLOCK"
++      textFormat: Text.PlainText
++      color: Qt.tint(field.color, Qt.alpha(window.colors.accent, .41))
++      font.family: mono.name
++      font.pixelSize: Math.max(10, Math.round(13 * frame.unit))
++      font.letterSpacing: 1.6 * frame.unit
++    }
++
++    Repeater {
++      model: ["[", "]"]
++      Text {
++        required property int index
++        required property string modelData
++        x: index === 0 ? 0 : field.width - width
++        anchors.verticalCenter: parent.verticalCenter
++        text: modelData
++        textFormat: Text.PlainText
++        color: field.color
++        font.family: mono.name
++        font.pixelSize: Math.max(18, Math.round(22 * frame.unit))
++      }
++    }
++
++    Text {
++      visible: window.password.text.length === 0
++      x: Math.max(18, Math.min(parent.width - field.contentEnd, field.contentEnd - 68))
++      width: field.contentEnd - x
++      anchors.verticalCenter: parent.verticalCenter
++      text: window.password.failed ? "Try again" : frame.login ? "Password" : "Passphrase"
++      textFormat: Text.PlainText
++      horizontalAlignment: Text.AlignHCenter
++      color: field.color
++      font.family: mono.name
++      font.pixelSize: Math.max(13, Math.round(16 * frame.unit))
++      fontSizeMode: Text.HorizontalFit
++      minimumPixelSize: 10
++      elide: Text.ElideRight
+     }
+
+     Eye {
+       id: eye
+       anchors.right: parent.right
+-      anchors.rightMargin: 16
++      anchors.rightMargin: Math.round(16 + 6 * frame.unit)
+       anchors.verticalCenter: parent.verticalCenter
+       height: 14
+       color: field.color
+-      // The field's own shade, over which it is drawn.
+-      cutout: Qt.tint(window.colors.background, Qt.rgba(0, 0, 0, 0.05))
++      cutout: window.colors.background
+       crossed: !window.password.revealed
+
+       MouseArea {
+@@ -225,11 +267,11 @@
+
+   Rectangle {
+     visible: window.shell.phase === "progress"
+-    width: 300
+-    height: 10
++    width: Math.round(Math.min(300, frame.span * .30))
++    height: Math.max(3, Math.round(frame.span / 210))
+     x: (parent.width - width) / 2
+     y: field.y + (field.height - height) / 2
+-    color: Qt.tint(window.colors.background, Qt.alpha(window.colors.foreground, 0.1))
++    color: Qt.tint(window.colors.background, Qt.alpha(window.colors.foreground, .12))
+
+     Rectangle {
+       width: Math.max(1, Math.round(parent.width * window.shell.progress))
+@@ -241,7 +283,7 @@
+   // A boot hook's message, under the field or the bar.
+   Text {
+     x: (parent.width - width) / 2
+-    y: field.y + field.height + 24
++    y: (parent.height - height) / 2 + Math.round(frame.span * .403)
+     width: Math.min(implicitWidth, parent.width - 80)
+     text: window.shell.message ?? ""
+     textFormat: Text.PlainText

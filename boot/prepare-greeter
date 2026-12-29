@@ -1,0 +1,12 @@
+#!/bin/sh
+# No command here reads credentials, launches a session or changes PAM.
+set -eu
+base=/usr/local/share/omarchy-three-stones
+run=/run/omarchy-three-stones
+if /usr/bin/sha256sum --check --status "$base/stock.sha256" &&
+   /usr/bin/sha256sum --check --status "$base/greeter.sha256"; then
+  /usr/bin/install -m 0644 "$base/greeter/Splash.qml" "$run/Splash.tmp"
+  /usr/bin/mv -T "$run/Splash.tmp" "$run/Splash.qml"
+else
+  echo 'Three Stones unavailable or changed. Keeping the stock greeter.' >&2
+fi
