@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.betnbd.three-stones",
+  "name": "Three Stones",
+  "version": "1.2.0",
+  "author": "betnbd",
+  "description": "A theme-aware ASCII lock screen. Pass between two stone pillars into your wallpaper after unlocking.",
+  "omarchy": {
+    "capabilities": [
+      "authentication"
+    ],
+    "clonedFrom": "omarchy.lock"
+  },
+  "kinds": [
+    "service"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "scene/ThreeStones.qml"
+  }
+}
