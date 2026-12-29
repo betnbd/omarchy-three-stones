@@ -3,12 +3,12 @@ import Quickshell
 import Quickshell.Wayland
 import qs.Commons
 
-// Service.qml is the unchanged Omarchy lock service, including both PAM flows.
+// Service.qml retains both Omarchy PAM flows. Only wallpaper loading differs.
 // Observe only its status events. There is no alternate way to unlock and no
 // delay in releasing the session lock. Motion lives entirely on the desktop.
 Service {
   id: service
-  Component.onCompleted: console.log("Three Stones 1.2.0 loaded")
+  Component.onCompleted: console.log("Three Stones 1.2.1 loaded")
 
   // The passage can run independently of the desktop's window effects.
   // This preference is live, and contains only on, off, or system.

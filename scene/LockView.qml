@@ -5,11 +5,6 @@ import qs.Commons as Commons
 Item {
   id: root
 
-  property string backgroundPath: ""
-  property string videoPosterPath: ""
-  property int backgroundVersion: 0
-  property string backgroundVersionPrefix: "v"
-  property size wallpaperDecodeSize: Qt.size(0, 0)
   property bool fingerprintConfigured: false
   property bool fingerprintUnavailable: false
   property bool authenticatingPassword: false

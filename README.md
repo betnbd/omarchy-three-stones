@@ -67,7 +67,7 @@ The optional motion preference stays in your configuration. You can delete that 
 
 ## Source and verification
 
-- [Service.qml](scene/Service.qml) and [FingerprintModel.js](scene/FingerprintModel.js) are unchanged copies from Omarchy 4.6.3. [LockView.qml](scene/LockView.qml) adapts its layout and preserves the original input handling.
+- [Service.qml](scene/Service.qml) and [FingerprintModel.js](scene/FingerprintModel.js) retain Omarchy 4.6.3’s password and fingerprint handling. The only service changes are in the [wallpaper patch](tests/wallpaper.diff). It preloads the wallpaper directly because third-party plugins cannot share the shell’s background service. [LockView.qml](scene/LockView.qml) adapts its layout and preserves the original input handling.
 - [StonePalette.qml](scene/StonePalette.qml) maps the theme onto the 4K glyph mask. [StoneGate.qml](scene/StoneGate.qml) shares it between the opaque lock and the desktop overlay.
 - [ThreeStones.qml](scene/ThreeStones.qml) listens for the service’s unlock event. [Arrival.qml](scene/Arrival.qml) scales the wallpaper. [passage.frag](scene/passage.frag) projects the stone faces and opens the center.
 
@@ -77,7 +77,7 @@ To rebuild the shader after editing it, use Qt 6 Shader Tools from the repositor
 /usr/lib/qt6/bin/qsb --qt6 -o scene/passage.frag.qsb scene/passage.frag
 ```
 
-The [local checks](tests/check.sh) compare the bundled service with the installed version and validate the manifest and assets without locking the session. They do not exercise PAM or prove the plugin is secure.
+The [local checks](tests/check.sh) verify the full difference between the bundled and installed services against the reviewed wallpaper patch and validate the manifest and assets without locking the session. They do not exercise PAM or prove the plugin is secure.
 
 ## License
 
