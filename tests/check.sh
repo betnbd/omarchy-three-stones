@@ -26,6 +26,7 @@ for asset in LockView.qml StoneGate.qml StonePalette.qml Arrival.qml stones.png 
   [[ -s "$root/scene/$asset" ]] || fail "Missing scene/$asset."
 done
 [[ -r /etc/pam.d/omarchy-lock-password ]] || fail 'Omarchy password PAM configuration missing.'
+bash "$root/tests/verify-shader.sh" --if-available
 if [[ -x /usr/lib/qt6/bin/qsb ]]; then
   /usr/lib/qt6/bin/qsb --dump "$root/scene/passage.frag.qsb" >/dev/null ||
     fail 'Qt could not read the bundled shader.'

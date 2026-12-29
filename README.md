@@ -24,6 +24,8 @@ cd ~/.config/omarchy/plugins/io.github.betnbd.three-stones
 bash tests/check.sh
 ```
 
+The preflight checks both shader hashes and rebuilds the shader when the pinned compiler is available. If it reports a skipped rebuild, see [Verify the shader](#verify-the-shader) for the independent check.
+
 If the checks pass, enable Three Stones and inspect the service state.
 
 ```bash
@@ -71,13 +73,37 @@ The optional motion preference stays in your configuration. You can delete that 
 - [StonePalette.qml](scene/StonePalette.qml) maps the theme onto the 4K glyph mask. [StoneGate.qml](scene/StoneGate.qml) shares it between the opaque lock and the desktop overlay.
 - [ThreeStones.qml](scene/ThreeStones.qml) listens for the service’s unlock event. [Arrival.qml](scene/Arrival.qml) scales the wallpaper. [passage.frag](scene/passage.frag) projects the stone faces and opens the center.
 
-To rebuild the shader after editing it, use Qt 6 Shader Tools from the repository root.
+The [local checks](tests/check.sh) verify the full difference between the bundled and installed services against the reviewed wallpaper patch and validate the manifest and assets without locking the session. They do not exercise PAM or prove the plugin is secure.
+
+## Verify the shader
+
+[StoneGate.qml](scene/StoneGate.qml) loads [passage.frag.qsb](scene/passage.frag.qsb) for both the stationary stones and the unlock animation. To verify that the bundled file comes from the [GLSL source](scene/passage.frag), run this from the repository root. It works offline without starting Quickshell or loading the plugin.
 
 ```bash
-/usr/lib/qt6/bin/qsb --qt6 -o scene/passage.frag.qsb scene/passage.frag
+bash tests/verify-shader.sh
 ```
 
-The [local checks](tests/check.sh) verify the full difference between the bundled and installed services against the reviewed wallpaper patch and validate the manifest and assets without locking the session. They do not exercise PAM or prove the plugin is secure.
+The [verifier](tests/verify-shader.sh) checks both [SHA-256 digests](tests/shader.sha256), requires **qsb 6.12.1**, compiles to a temporary file and compares every byte with the bundled file. It exits with an error if the compiler is missing, the version differs, either checksum fails or the rebuilt bytes differ. It leaves the checkout untouched.
+
+The reference build used Arch Linux x86-64 with `qt6-shadertools 6.12.1-1`, `qt6-base 6.12.1-1` and `zlib 1:1.4-1`. The reference `/usr/lib/qt6/bin/qsb` executable has SHA-256 `868d7e278f7dcba3c76df1561cbaeb321b713a20f25dea8df9de6c7477c66090`.
+
+To reproduce the comparison directly with the reference toolchain, run these commands in Bash.
+
+```bash
+(
+  set -eu
+  qsb=/usr/lib/qt6/bin/qsb
+  test "$("$qsb" --version)" = 'qsb 6.12.1'
+  sha256sum --check --strict tests/shader.sha256
+  rebuilt=$(mktemp --suffix=.qsb)
+  trap 'rm -f -- "$rebuilt"' EXIT
+  "$qsb" --qt6 -o "$rebuilt" scene/passage.frag
+  cmp "$rebuilt" scene/passage.frag.qsb
+  sha256sum "$rebuilt"
+)
+```
+
+The rebuilt file should have SHA-256 `331031d6fc8511a4f81c0e63a73c2b47353c3ea1fc799642456a3911cbb30d53`. The compiler is only needed for reproduction or development.
 
 ## License
 
