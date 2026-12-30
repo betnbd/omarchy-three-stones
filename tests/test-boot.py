@@ -1,6 +1,8 @@
 #!/usr/bin/python3 -I
 """Stage, exercise and remove the extension in disposable directories only."""
 
+from contextlib import redirect_stderr
+from io import StringIO
 import os
 from pathlib import Path
 import runpy
@@ -17,11 +19,45 @@ def expect_failure(callback):
     raise AssertionError("operation should have failed")
 
 
+def test_boot_image_warning():
+    # Synthetic efivarfs records only. No access to the real EFI partition.
+    installer = Path(__file__).resolve().parents[1] / "boot/install.py"
+    warn = runpy.run_path(str(installer))["warn_custom_image"]
+    with TemporaryDirectory() as tmp:
+        variable = Path(tmp) / "stub-image"
+
+        def report(backends):
+            output = StringIO()
+            with redirect_stderr(output):
+                warn(backends, variable)
+            return output.getvalue()
+
+        def record(name):
+            variable.write_bytes(b"\x06\0\0\0" + (name + "\0").encode("utf-16-le"))
+
+        assert not report(["limine"])
+        for data in (b"", b"\0" * 5, b"\0" * 4097):
+            variable.write_bytes(data)
+            assert not report(["limine"])
+        for name in (r"\EFI\Linux\main.efi", "efi/LINUX/MAIN.EFI", "invalid", "bad\0name.efi"):
+            record(name)
+            assert not report(["limine"])
+        record(r"\EFI\alternate\sample.efi")
+        assert not report(["systemd-boot"])
+        message = report(["limine"])
+        assert "disk prompt" in message and "sample" not in message and "alternate" not in message
+        with patch("subprocess.check_output", return_value="limine\n"):
+            assert report(None) == message
+        with patch("subprocess.check_output", side_effect=OSError):
+            assert not report(None)
+
+
 def run():
     if os.geteuid() == 0:
         raise SystemExit("Run the staging test as your ordinary account")
     boot = Path(__file__).resolve().parents[1] / "boot"
     api = runpy.run_path(str(boot / "install.py"))
+    test_boot_image_warning()
     uid = os.getuid()
     base = api["BASE"]
     with TemporaryDirectory() as tmp:

@@ -49,6 +49,8 @@ Omarchy keeps its own disk unlock and account login prompts. The startup cover h
 
 Read the [installation, compatibility and recovery guide](docs/boot.md) before installing. Upgrading or removing the session lock leaves this extension in place. To remove the system extension, follow the [separate removal steps](docs/boot.md#removal).
 
+If you see the [original password prompt followed by the Three Stones animation](docs/boot.md#original-disk-prompt-followed-by-the-three-stones-animation), check which kernel image your firmware starts. A custom boot image can sit outside Omarchy’s rebuild process.
+
 ## Themes and motion
 
 The stones take their highlights from the foreground and their shading from the accent. Three Stones follows Omarchy’s current palette, including custom themes. In Aether, use **Apply theme** to activate a palette. The password prompt, clock and status text adjust for contrast.

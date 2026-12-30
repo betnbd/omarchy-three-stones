@@ -28,6 +28,7 @@ CONFIG = Path("etc/mkinitcpio.conf.d/zz-omarchy-three-stones.conf")
 BINDINGS = (HOOK, GREET, ENV, CONFIG)
 ROOT = Path("/")
 SYSTEM_ENV = {"PATH": "/usr/bin:/bin", "HOME": "/root", "LC_ALL": "C"}
+STUB_IMAGE = Path("/sys/firmware/efi/efivars/StubImageIdentifier-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f")
 
 
 def require(ok, msg):
@@ -72,6 +73,31 @@ def hashes(root, paths, absolute=False):
 def check_stock(source):
     subprocess.run(["/usr/bin/sha256sum", "--check", "--quiet", str(source)],
                    check=True, env=SYSTEM_ENV)
+
+
+def warn_custom_image(backends=None, variable=STUB_IMAGE):
+    # systemd-stub reports the running unified kernel image. The boot loader's
+    # own path can differ. Never open or print the firmware-supplied path.
+    try:
+        with variable.open("rb") as stream:
+            raw = stream.read(4097)
+        if len(raw) > 4096:
+            return
+        # efivarfs prefixes the UTF-16LE string with four attribute bytes.
+        name = raw[4:].decode("utf-16-le").rstrip("\0").replace("\\", "/").casefold()
+        image = Path(name.lstrip("/"))
+        if not name.isprintable() or image.suffix != ".efi" or image.parent == Path("efi/linux"):
+            return
+        if backends is None:
+            backends = subprocess.check_output(
+                ["/usr/bin/omarchy-boot-backend", "--managed"], env=SYSTEM_ENV,
+                text=True, stderr=subprocess.DEVNULL).split()
+    except (OSError, UnicodeError, subprocess.CalledProcessError):
+        return
+    if "limine" in backends:
+        print("[Warning] This boot used a kernel image outside EFI/Linux. "
+              "Limine may leave it unchanged. The disk prompt can keep its original "
+              "appearance even when the desktop animation works.", file=sys.stderr)
 
 
 def stage(root, uid):
@@ -227,7 +253,8 @@ def main():
         require((ROOT / MANIFEST).is_file(), "Three Stones boot extension is not installed.")
         inventory(ROOT)
         check_stock(ROOT / BASE / "stock.sha256")
-        print("Installed files match. Reboot to pick up any pending changes.")
+        warn_custom_image()
+        print("Installed files match. This check does not verify the boot image.")
         return
     require(os.geteuid() == 0, "Run install/remove with administrator privileges")
     require(sys.flags.isolated, "Invoke /usr/bin/python3 -I for privileged installation")
@@ -241,6 +268,7 @@ def main():
                 "Omarchy must manage the boot images")
         if args.action == "install":
             pwd.getpwuid(args.uid)
+            warn_custom_image(backends)
             with tempfile.TemporaryDirectory(dir="/run") as tmp:
                 staged = Path(tmp) / "image"
                 stage(staged, args.uid)

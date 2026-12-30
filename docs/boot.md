@@ -53,6 +53,14 @@ sudo /usr/bin/python3 -I boot/install.py install --uid "$(id -u)"
 
 Wait for the boot rebuild to finish successfully. The status command checks installed files and stock compatibility. It cannot confirm that a physical boot or login succeeded. Save work and reboot when ready. Restarting greetd from a running desktop can end that session.
 
+### Original disk prompt followed by the Three Stones animation
+
+The disk prompt runs from the boot image. The animation starts later from the desktop. If firmware starts a custom unified kernel image, Omarchy can successfully rebuild its managed images while the custom image keeps the original prompt.
+
+On systems managed by Limine, `install` and `status` warn when systemd-stub reports a running image outside `EFI/Linux`. The check reads `StubImageIdentifier` without displaying the image path or changing boot entries. If the variable is unavailable or the image is in the usual directory, there is no warning. Check which image the machine actually starts before assuming a rebuild will update the prompt. Keep any custom kernel and recovery entry intact.
+
+For a pinned kernel, check with the image maintainer about a [systemd-stub companion file](https://man.archlinux.org/man/systemd-stub.7.en) for that specific image. A compatible add-on can supply the three visual files while preserving the kernel, its drivers and the native password controls. The standard installer does not create or remove custom EFI companions. Verify the embedded layout, kernel version and platform signing requirements before using one.
+
 ## How it works
 
 - **Disk unlock.** A [build hook](../boot/initcpio) adds a [patched copy](../boot/splash.patch) of Omarchy’s layout, [StoneFrame.qml](../boot/StoneFrame.qml) and the [glyph mask](../scene/stones.png) to the boot image. The native password model, keyboard handlers, disk-unlock program and console fallback stay in place. The artwork uses software rendering. The extension copies no user wallpaper, credentials or desktop captures into the image.
