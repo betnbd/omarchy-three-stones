@@ -7,6 +7,7 @@ import hashlib
 import os
 from pathlib import Path
 import pwd
+import stat
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,17 @@ ENV = Path("etc/xdg/uwsm/env-hyprland.d/95-three-stones")
 CONFIG = Path("etc/mkinitcpio.conf.d/zz-omarchy-three-stones.conf")
 # Publish the hook configuration last, remove it first.
 BINDINGS = (HOOK, GREET, ENV, CONFIG)
+INSTALLER = BASE / "install.py"
+EXECUTABLES = {BASE / "prepare-greeter", BASE / "bin/quickshell"}
+# The receipt authorizes removal only for this exact set of files. Include
+# neither the receipt itself nor the Commons link in its list of digests.
+TRACKED = set(BINDINGS) | EXECUTABLES | {INSTALLER} | {BASE / name for name in (
+    "boot.sha256", "desktop.sha256", "greeter.sha256", "stock.sha256",
+    "boot/Splash.qml", "greeter/Splash.qml", "frame/StoneFrame.qml", "frame/stones.png",
+    "desktop/StoneFrame.qml", "desktop/stones.png", "desktop/StartupPassage.qml",
+    "desktop/startup-cover.qml", "desktop/Arrival.qml", "desktop/StoneGate.qml",
+    "desktop/StonePalette.qml", "desktop/passage.frag.qsb",
+)}
 ROOT = Path("/")
 SYSTEM_ENV = {"PATH": "/usr/bin:/bin", "HOME": "/root", "LC_ALL": "C"}
 STUB_IMAGE = Path("/sys/firmware/efi/efivars/StubImageIdentifier-4a67b082-0a4c-41cf-b6c7-440b29bb8c4f")
@@ -153,35 +165,46 @@ def trusted_parents(path, root):
                     f"Unsafe directory {parent}")
 
 
-def inventory(root):
+def verify(root, name, expected, *, partial):
+    path = root / name
+    trusted_parents(path, root)
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        if partial and name != MANIFEST:
+            return False
+        raise RuntimeError(f"Missing {path}. Inspect it before continuing.") from None
+
+    if name == COMMONS:
+        valid = stat.S_ISLNK(info.st_mode) and path.readlink() == LINK
+    else:
+        mode = 0o755 if name in EXECUTABLES else 0o644
+        valid = (stat.S_ISREG(info.st_mode) and stat.S_IMODE(info.st_mode) == mode
+                 and digest(path) == expected)
+    require(valid and info.st_uid == root.stat().st_uid,
+            f"Changed {path}. Inspect it before continuing.")
+    return True
+
+
+def inventory(root, *, partial=False):
     manifest = root / MANIFEST
     trusted_parents(manifest, root)
-    files = []
-    for line in checked(manifest).decode().splitlines():
-        expected, name = line.split("  ", 1)
-        p = Path(name)
-        require(".." not in p.parts and (p.is_relative_to(BASE) or p in BINDINGS),
-                f"Unexpected manifest entry {p}")
-        path = root / p
-        trusted_parents(path, root)
-        require(path.is_file() and not path.is_symlink() and digest(path) == expected,
-                f"Missing or changed {path}. Inspect it before continuing.")
-        files.append(p)
-    require(set(BINDINGS).issubset(files), "Incomplete installation manifest")
-    require((root / COMMONS).is_symlink() and (root / COMMONS).readlink() == LINK,
-            "Unexpected Commons link")
-    return [p for p in files if p not in BINDINGS] + [COMMONS, MANIFEST, *BINDINGS]
-
-
-def discard(root, files):
-    for name in reversed(files):
-        (root / name).unlink()
-    # Leave any independently added files in place.
-    for name in ("bin", "boot", "desktop", "frame", "greeter", ""):
-        try:
-            (root / BASE / name).rmdir()
-        except OSError:
-            pass
+    receipt = checked(manifest)
+    files = {}
+    for line in receipt.decode().splitlines():
+        expected, _, name = line.partition("  ")
+        path = Path(name)
+        require(path in TRACKED and str(path) == name and path not in files,
+                f"Unexpected or duplicate manifest entry {path}")
+        require(len(expected) == 64 and all(c in "0123456789abcdef" for c in expected),
+                "Invalid manifest digest")
+        files[path] = expected
+    require(files.keys() == TRACKED, "Incomplete installation manifest")
+    files[COMMONS] = None
+    files[MANIFEST] = hashlib.sha256(receipt).hexdigest()
+    for name, expected in files.items():
+        verify(root, name, expected, partial=partial)
+    return files
 
 
 def rebuild():
@@ -190,15 +213,50 @@ def rebuild():
 
 
 def remove(root, apply):
-    files = inventory(root)
+    # Missing files are normal when resuming. A missing receipt, a dangling
+    # link or a modified file must still stop removal before the first unlink.
+    files = inventory(root, partial=True)
+
+    def discard(name):
+        if verify(root, name, files[name], partial=True):
+            (root / name).unlink()
+
+    def prune(folder):
+        # Nonempty directories may contain files added by the administrator.
+        try:
+            (root / BASE / folder).rmdir()
+        except OSError:
+            pass
+
     try:
-        discard(root, files)
+        # Rebuilding is idempotent. Keep the removal tool and complete receipt
+        # through any failed rebuild, including rollback of a failed install.
+        for name in reversed(BINDINGS):
+            discard(name)
         apply()
+        require(inventory(root, partial=True) == files, "Installation changed during rebuild")
+        require(not any(os.path.lexists(root / p) for p in BINDINGS),
+                "Integration files reappeared during rebuild")
+        for name in files:
+            if name not in (*BINDINGS, INSTALLER, MANIFEST):
+                discard(name)
+        for folder in ("bin", "boot", "desktop", "frame", "greeter"):
+            prune(folder)
+        discard(INSTALLER)
+        discard(MANIFEST)
+        prune("")
     except BaseException:
-        print("Removal interrupted. Check the extension files and disk space. Before rebooting, "
-              "run /usr/bin/omarchy-boot-rebuild and systemctl daemon-reload as root.",
+        print("Removal interrupted. Inspect changed files, then retry remove before rebooting. "
+              "Use boot/install.py from the checkout if the installed tool is gone.",
               file=sys.stderr)
         raise
+
+
+def publish_path(source, target):
+    # Prepare a complete file or directory on the destination filesystem.
+    # GNU mv refuses an occupied destination and never falls back to copying.
+    subprocess.run(["/usr/bin/mv", "--no-copy", "--update=none-fail", "-T", "--",
+                    str(source), str(target)], env=SYSTEM_ENV, check=True)
 
 
 def publish(root, staged, apply):
@@ -206,29 +264,42 @@ def publish(root, staged, apply):
     for name in (BASE, *BINDINGS):
         target = root / name
         trusted_parents(target, root)
-        require(not os.path.lexists(target), f"Refusing to replace existing {target}")
-    installed = []
-    rebuilding = False
-    try:
-        (root / BASE).mkdir(parents=True, mode=0o755)
+        # A stop just after deleting the final receipt can leave an empty base.
+        if name == BASE and not target.is_symlink() and target.is_dir():
+            trusted_parents(target / "install.py", root)
+            require(not any(target.iterdir()), f"Refusing to replace existing {target}")
+        else:
+            require(not os.path.lexists(target), f"Refusing to replace existing {target}")
+
+    # Publish the complete recovery tool and receipt together before exposing
+    # any system integration. A crash from this point on can use remove.
+    base = root / BASE
+    base.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=base.parent) as scratch:
+        bundle = Path(scratch) / "bundle"
         for name in files:
+            if name not in BINDINGS and name != COMMONS:
+                write(bundle / name.relative_to(BASE), checked(staged / name),
+                      0o755 if name in EXECUTABLES else 0o644)
+        (bundle / COMMONS.relative_to(BASE)).symlink_to(LINK)
+        if base.is_dir():
+            base.rmdir()
+        publish_path(bundle, base)
+
+    try:
+        for name in BINDINGS:
             target = root / name
-            if name == COMMONS:
-                target.symlink_to(LINK)
-            else:
-                source = staged / name
-                write(target, checked(source), source.stat().st_mode & 0o777)
-            installed.append(name)
-        inventory(root)
-        rebuilding = True
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=target.parent) as scratch:
+                item = Path(scratch) / "binding"
+                write(item, checked(staged / name))
+                publish_path(item, target)
+        require(inventory(root) == files, "Published files differ from staging")
         apply()
     except BaseException:
-        print("Install failed. Removing Three Stones additions.", file=sys.stderr)
-        if rebuilding:
-            print("Rebuilding stock images. Do not reboot until this succeeds.", file=sys.stderr)
-            remove(root, apply)
-        else:
-            discard(root, installed)
+        print("Install failed. Rolling back. Do not reboot until the stock rebuild succeeds.",
+              file=sys.stderr)
+        remove(root, apply)
         raise
 
 

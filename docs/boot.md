@@ -16,7 +16,7 @@ The system keeps its configured automatic sign-in behavior. An encrypted machine
 ## Requirements
 
 - Packaged Omarchy **4.6.3**, the matching [stock files](../boot/stock.sha256), the Quickshell-based `omarchy-splash` mkinitcpio hook, and the normal greetd, UWSM and Hyprland startup path.
-- An Omarchy-managed boot loader, systemd, mkinitcpio, Python 3, GNU patch and coreutils. The preflight requires an ordinary user account. Installation and removal require administrator privileges. The snapshot command below uses Snapper.
+- An Omarchy-managed boot loader, systemd, mkinitcpio, Python 3, GNU patch and GNU coreutils with `mv --no-copy --update=none-fail`. The preflight requires an ordinary user account. Installation and removal require administrator privileges. The snapshot command below uses Snapper.
 - A working boot recovery option, adequate free space on the boot partition, and the passphrase for any encrypted volume. Keep the computer powered while boot images are rebuilt.
 
 The install is version-specific. A custom greeter, another boot splash, a custom Quickshell executable or a different startup command may bypass some or all of the visuals. A system using Plymouth instead of the Omarchy Quickshell hook will not get the disk-unlock artwork.
@@ -28,9 +28,10 @@ Use a reviewed, trusted checkout. Run the following from the repository root. No
 ```bash
 sha256sum -c boot/stock.sha256
 /usr/bin/python3 -I tests/test-boot.py
+/usr/bin/python3 -I tests/test-recovery.py
 ```
 
-The test deliberately simulates write errors, a failed rebuild and changes to Omarchy. Look for the final success message. It writes only to temporary directories and never requests a password. You can also inspect the generated files in a new directory of your choice.
+These tests use temporary directories and simulated rebuilds. They check write failures, changed files, incomplete manifests and Omarchy updates. The [recovery test](../tests/test-recovery.py) stops a child process during installation, removal and rollback, then tries again. Neither test changes your running system or requests a password. You can also inspect the generated files in a new directory of your choice.
 
 ```bash
 /usr/bin/python3 -I boot/install.py stage ./three-stones-stage
@@ -77,7 +78,7 @@ The [installer](../boot/install.py) puts root-owned assets, integrity records an
 /etc/xdg/uwsm/env-hyprland.d/95-three-stones
 ```
 
-The installer refuses conflicting paths. It reloads systemd unit definitions and calls [Omarchy’s boot rebuild tool](https://github.com/omacom/omarchy/blob/v4.6.3/bin/omarchy-boot-rebuild). If installation fails during the rebuild, it removes its additions and attempts a stock rebuild. **Do not reboot after an unsuccessful recovery build.**
+The installer refuses conflicting files. It publishes the removal tool and file inventory together before connecting any system hooks. It calls [Omarchy’s boot rebuild tool](https://github.com/omacom/omarchy/blob/v4.6.3/bin/omarchy-boot-rebuild) and reloads systemd unit definitions. If activation fails, rollback uses the same recovery steps as removal. **Do not reboot after an unsuccessful recovery build.**
 
 ## Removal
 
@@ -91,11 +92,23 @@ Wait for a successful stock rebuild, then reboot. The session lock and its motio
 
 After an Omarchy update, rerun `status`. If a pinned file changes, the next boot image build, login service start and desktop launch each check compatibility before applying their visuals. An already-built boot image retains its contents until rebuilt. Avoid changing the expected hashes to force compatibility.
 
+### Interrupted removal or rollback
+
+**Keep the computer running until the stock rebuild succeeds.** Check available space and correct the reported problem. Then rerun the same `remove` command. Starting with 1.3.1, removal checks every remaining file before disconnecting the hooks. It rebuilds the stock boot images and reloads systemd before deleting the artwork, installer and finally the inventory. A retry accepts files already removed. It stops on changed files, permissions, links or incomplete inventory records.
+
+If only the inventory remains, or the installed tool predates 1.3.1, use the newer tool from a reviewed checkout of this repository. From the repository root run
+
+```bash
+sudo /usr/bin/python3 -I boot/install.py remove
+```
+
+Inspect any flagged modifications and preserve your edits before retrying. If an older interrupted removal lost `installed.sha256` while integration files remain, neither tool can verify ownership. Restore the matching inventory from a backup or use the pre-install snapshot. Never substitute an inventory from a different installation.
+
 ## Recovery
 
 1. **Disk prompt missing or unreadable.** On this version, press Escape to use the text prompt. If necessary, edit the boot entry for one boot and append `plymouth.enable=0` to skip the graphical splash. Disk encryption remains in effect. See the [Omarchy splash hook](https://github.com/omacom/omarchy/blob/v4.6.3/etc/initcpio/hooks/omarchy-splash).
 2. **Graphical login does not appear.** Switch to a text console with Ctrl+Alt+F3, sign in, and run the removal command above. Use the same command if the desktop cover fails to clear.
-3. **Rebuild interrupted.** Check disk space and the reported error. If removal already deleted the extension, run `sudo systemctl daemon-reload` and `sudo /usr/bin/omarchy-boot-rebuild` after correcting the problem. Confirm success before restarting. If installation files were modified, inspect them before removal. The uninstaller refuses to delete changed files.
+3. **Rebuild interrupted.** Follow the [retry instructions](#interrupted-removal-or-rollback). If an older removal already deleted all extension files, correct the underlying problem, run `sudo /usr/bin/omarchy-boot-rebuild` and then `sudo systemctl daemon-reload`. Confirm success before restarting.
 4. **System will not boot.** Start the known-good pre-install snapshot or use your recovery media. Keep a copy of the [Omarchy snapshot instructions](https://github.com/omacom/omarchy/blob/v4.6.3/bin/omarchy-snapshot) available off the machine.
 
 ## Verification scope

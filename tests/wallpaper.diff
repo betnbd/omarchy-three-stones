@@ -26,7 +26,7 @@
        fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
        fingerprintUnavailable: root.fingerprintUnavailable
        authenticatingPassword: false
-@@ -643,71 +631,21 @@
+@@ -643,79 +631,13 @@
      }
    }
 
@@ -87,18 +87,24 @@
 -    }
 -  }
 -
-+  // Prime the image request used by Arrival without calling other services.
-   Variants {
-     model: Quickshell.screens
-
-     Image {
-       required property var modelData
+-  Variants {
+-    model: Quickshell.screens
+-
+-    Image {
+-      required property var modelData
 -      // Skip the hidden preload on outputs where the desktop background panel
 -      // already owns this still (or is probing its native dimensions at startup).
 -      readonly property bool desktopOwnsOutput: root.desktopStillEntry(modelData) !== null || root.desktopStillPending(modelData)
-       visible: false
+-      visible: false
 -      source: desktopOwnsOutput ? "" : root.lockWallpaperUrl
-+      source: root.lockWallpaperUrl
-       sourceSize.width: modelData.width
-       sourceSize.height: modelData.height
-       fillMode: Image.PreserveAspectCrop
+-      sourceSize.width: modelData.width
+-      sourceSize.height: modelData.height
+-      fillMode: Image.PreserveAspectCrop
+-      asynchronous: true
+-      cache: true
+-    }
+-  }
+-
+   Timer {
+     id: fingerprintRetryTimer
+     interval: FingerprintModel.MATCH_RETRY_MS

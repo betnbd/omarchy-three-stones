@@ -638,22 +638,6 @@ Item {
     ? Util.fileUrl(lockWallpaperPath) + "?lockv=" + backgroundVersion
     : ""
 
-  // Prime the image request used by Arrival without calling other services.
-  Variants {
-    model: Quickshell.screens
-
-    Image {
-      required property var modelData
-      visible: false
-      source: root.lockWallpaperUrl
-      sourceSize.width: modelData.width
-      sourceSize.height: modelData.height
-      fillMode: Image.PreserveAspectCrop
-      asynchronous: true
-      cache: true
-    }
-  }
-
   Timer {
     id: fingerprintRetryTimer
     interval: FingerprintModel.MATCH_RETRY_MS

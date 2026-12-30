@@ -8,7 +8,7 @@ import qs.Commons
 // delay in releasing the session lock. Motion lives entirely on the desktop.
 Service {
   id: service
-  Component.onCompleted: console.log("Three Stones 1.3.0 loaded")
+  Component.onCompleted: console.log("Three Stones 1.3.1 loaded")
 
   // The passage can run independently of the desktop's window effects.
   // This preference is live, and contains only on, off, or system.
@@ -65,6 +65,22 @@ Service {
     id: cutoff
     interval: 1550
     onTriggered: service.clearCurtain()
+  }
+
+  // Prime Arrival while the lock surfaces are being prepared. Release the
+  // hidden images on unlock so idle desktops don't retain a second wallpaper.
+  Variants {
+    model: service.lockRequested && service.passageTime > 0 ? Quickshell.screens : []
+    Image {
+      required property var modelData
+      visible: false
+      source: modelData.width > 0 && modelData.height > 0 ? service.lockWallpaperUrl : ""
+      sourceSize.width: modelData.width
+      sourceSize.height: modelData.height
+      fillMode: Image.PreserveAspectCrop
+      asynchronous: true
+      cache: true
+    }
   }
 
   Variants {

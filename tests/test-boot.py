@@ -91,6 +91,35 @@ def run():
         expect_failure(lambda: api["remove"](root, apply))
         assert conflict.read_bytes() == b"foreign"
         conflict.write_bytes(value)
+
+        # Only the complete, canonical set of managed paths may be removed.
+        receipt = root / api["MANIFEST"]
+        valid = receipt.read_bytes()
+        first = valid.splitlines(keepends=True)[0]
+        extra = root / base / "personal"
+        extra.write_bytes(b"keep")
+        for invalid in (valid[len(first):], valid + first, valid + api["hashes"](root, [base / "personal"]),
+                        valid.replace(b"  etc/", b"  ./etc/", 1), valid.replace(first[:1], b"!", 1)):
+            receipt.write_bytes(invalid)
+            expect_failure(lambda: api["remove"](root, apply))
+            assert extra.read_bytes() == b"keep"
+            assert all(os.path.lexists(root / p) for p in files)
+        receipt.write_bytes(valid)
+        extra.unlink()
+
+        launcher = root / base / "bin/quickshell"
+        launcher.chmod(0o644)
+        expect_failure(lambda: api["inventory"](root))
+        expect_failure(lambda: api["remove"](root, apply))
+        assert launcher.exists()
+        launcher.chmod(0o755)
+        conflict.unlink()
+        conflict.symlink_to("missing")
+        expect_failure(lambda: api["remove"](root, apply))
+        assert conflict.is_symlink()
+        conflict.unlink()
+        expect_failure(lambda: api["inventory"](root))
+        conflict.write_bytes(value)
         bundled["remove"](root, apply)
         assert not any(os.path.lexists(root / p) for p in files)
 
@@ -117,6 +146,16 @@ def run():
 
         expect_failure(lambda: api["publish"](root, image, fail_first))
         assert attempts == [True, False]
+        assert not any(os.path.lexists(root / p) for p in files)
+
+        # An edit during the stock rebuild must survive the second validation.
+        publish()
+        edited = root / base / "boot/Splash.qml"
+        before = edited.read_bytes()
+        expect_failure(lambda: api["remove"](root, lambda: edited.write_bytes(b"keep")))
+        assert edited.read_bytes() == b"keep" and receipt.exists()
+        edited.write_bytes(before)
+        api["remove"](root, apply)
         assert not any(os.path.lexists(root / p) for p in files)
 
         # Exercise the real mkinitcpio build hook and service helper against

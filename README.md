@@ -49,6 +49,8 @@ Omarchy keeps its own disk unlock and account login prompts. The startup cover h
 
 Read the [installation, compatibility and recovery guide](docs/boot.md) before installing. Upgrading or removing the session lock leaves this extension in place. To remove the system extension, follow the [separate removal steps](docs/boot.md#removal).
 
+Version 1.3.1 makes [removal and rollback resumable](docs/boot.md#interrupted-removal-or-rollback). Updating the session plugin leaves the installed system extension in place.
+
 If you see the [original password prompt followed by the Three Stones animation](docs/boot.md#original-disk-prompt-followed-by-the-three-stones-animation), check which kernel image your firmware starts. A custom boot image can sit outside Omarchy’s rebuild process.
 
 ## Themes and motion
@@ -83,7 +85,7 @@ The optional motion preference stays in your configuration. You can delete that 
 
 ## Source and verification
 
-- [Service.qml](scene/Service.qml) and [FingerprintModel.js](scene/FingerprintModel.js) retain Omarchy 4.6.3’s password and fingerprint handling. The only service changes are in the [wallpaper patch](tests/wallpaper.diff). It preloads the wallpaper directly because third-party plugins cannot share the shell’s background service. [LockView.qml](scene/LockView.qml) adapts its layout and preserves the original input handling.
+- [Service.qml](scene/Service.qml) and [FingerprintModel.js](scene/FingerprintModel.js) retain Omarchy 4.6.3’s password and fingerprint handling. The only service changes are in the [wallpaper patch](tests/wallpaper.diff). The lock preloads the wallpaper only when a lock is requested and motion is enabled. It releases the hidden images on unlock. [LockView.qml](scene/LockView.qml) adapts its layout and preserves the original input handling.
 - [StonePalette.qml](scene/StonePalette.qml) maps the theme onto the 4K glyph mask. [StoneGate.qml](scene/StoneGate.qml) shares it between the opaque lock and the desktop overlay.
 - [ThreeStones.qml](scene/ThreeStones.qml) listens for the service’s unlock event. [Arrival.qml](scene/Arrival.qml) scales the wallpaper. [passage.frag](scene/passage.frag) projects the stone faces and opens the center.
 

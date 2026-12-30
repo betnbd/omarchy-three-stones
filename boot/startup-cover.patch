@@ -60,7 +60,7 @@
      }
  
      ScriptAction {
-@@ -168,7 +202,19 @@
+@@ -168,7 +202,20 @@
          if ("cursorShape" in WlrLayershell) WlrLayershell.cursorShape = Qt.BlankCursor
        }
  
@@ -71,6 +71,7 @@
 +        progress: root.progress
 +        showProgress: root.barShown
 +        splashUnit: cover.splashUnit
++        animate: root.passageTime > 0
 +        travel: root.travel
 +        wallpaper: root.wallpaper
 +      }
@@ -80,7 +81,7 @@
          anchors.fill: parent
          color: Commons.Color.splashBackground
          opacity: root.coverOpacity
-@@ -183,31 +229,6 @@
+@@ -183,31 +230,6 @@
            smooth: false
            cache: false
          }

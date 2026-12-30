@@ -10,12 +10,17 @@ Item {
   required property real splashUnit
   required property real travel
   required property url wallpaper
+  required property bool animate
   clip: true
 
-  Arrival {
+  // The simple fade needs only the static frame.
+  Loader {
     anchors.fill: parent
-    wallpaper: entry.wallpaper
-    travel: entry.travel
+    active: entry.animate
+    sourceComponent: Arrival {
+      wallpaper: entry.wallpaper
+      travel: entry.travel
+    }
   }
 
   Rectangle {
