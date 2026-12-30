@@ -11,13 +11,17 @@ The optional extension draws the doorway before the desktop exists. Its installe
 | Desktop ready | The progress bar finishes and the wallpaper grows through the opening. |
 | Lock and wake | The [session plugin](../README.md) handles this separately, if enabled. |
 
+**The graphical disk and account prompts stay masked on every display.** There is no reveal button. Tab and Alt+F8 cannot show your input. Use Shift+Tab or the keyboard indicator to switch layouts. If compatibility checks fall back to the stock UI, its original reveal controls may return.
+
 The system keeps its configured automatic sign-in behavior. An encrypted machine with automatic sign-in normally shows only the disk prompt on boot. Installing the extension adds no extra password step. A system configured to skip a prompt will continue to skip it.
 
 ## Requirements
 
 - Packaged Omarchy **4.6.3**, the matching [stock files](../boot/stock.sha256), the Quickshell-based `omarchy-splash` mkinitcpio hook, and the normal greetd, UWSM and Hyprland startup path.
-- An Omarchy-managed boot loader, systemd, mkinitcpio, Python 3, GNU patch and GNU coreutils with `mv --no-copy --update=none-fail`. The preflight requires an ordinary user account. Installation and removal require administrator privileges. The snapshot command below uses Snapper.
+- An Omarchy-managed boot loader, systemd, mkinitcpio 42.2-1, Python 3, Git with `archive --mtime`, GNU tar, GNU patch and GNU coreutils with `mv --no-copy --update=none-fail`. The preflight requires an ordinary user account. Installation and removal require administrator privileges. The snapshot command below uses Snapper.
 - A working boot recovery option, adequate free space on the boot partition, and the passphrase for any encrypted volume. Keep the computer powered while boot images are rebuilt.
+
+An EFI system partition is normally outside disk encryption. This extension neither signs images nor changes Secure Boot settings. Follow the [Omarchy security guide](https://omarchy.org/manual/security/) and verify your actual boot chain and recovery path separately. Disk encryption alone cannot authenticate a boot prompt.
 
 The install is version-specific. A custom greeter, another boot splash, a custom Quickshell executable or a different startup command may bypass some or all of the visuals. A system using Plymouth instead of the Omarchy Quickshell hook will not get the disk-unlock artwork.
 
@@ -45,10 +49,35 @@ omarchy snapshot create
 omarchy snapshot list
 ```
 
-To install for the current desktop account, run the next commands one at a time. The disk prompt and login artwork apply to the whole machine.
+### Verify the administrator copy
+
+Use a clean Git checkout of **1.3.2**. If an older extension is installed, follow [removal](#removal) first. The next block packages only the two source directories from the committed tree. The administrator command verifies that exact archive in a private directory before extracting or executing anything from it. The temporary copy is removed on exit. The disk and login artwork apply machine-wide.
+
+Obtain this block and digest from an independently trusted copy of the reviewed release. A digest in an editable checkout cannot authenticate that checkout. Never run a working-tree script directly with sudo. For recovery only, set `action=remove` instead of `action=install`.
 
 ```bash
-sudo /usr/bin/python3 -I boot/install.py install --uid "$(id -u)"
+action=install
+git -c tar.umask=0022 archive --mtime='2000-01-01T00:00:00Z' --format=tar 'HEAD^{tree}' boot scene |
+  sudo /usr/bin/env -i PATH=/usr/bin HOME=/root /usr/bin/sh -eu -c '
+    umask 077
+    work=$(mktemp -d /run/three-stones.XXXXXXXX)
+    trap "rm -rf -- $work" EXIT
+    cd "$work"
+    head -c 2097152 > release.tar
+    expected=f7e7fe99413e06a4d4147543cc00b3a4104f9487b83c3a7dff8bf083aeb023cb
+    echo "$expected  release.tar" | sha256sum --check --strict -
+    tar --no-same-owner --no-same-permissions -xf release.tar
+    case "$1" in
+      install) /usr/bin/python3 -I -S "$work/boot/install.py" install --uid "$2" ;;
+      remove)  /usr/bin/python3 -I -S "$work/boot/install.py" remove ;;
+      *) exit 2 ;;
+    esac
+  ' three-stones "$action" "$(id -u)"
+```
+
+After a successful install, check the installed copy as your ordinary account.
+
+```bash
 /usr/bin/python3 -I /usr/local/share/omarchy-three-stones/install.py status
 ```
 
@@ -60,11 +89,11 @@ The disk prompt runs from the boot image. The animation starts later from the de
 
 On systems managed by Limine, `install` and `status` warn when systemd-stub reports a running image outside `EFI/Linux`. The check reads `StubImageIdentifier` without displaying the image path or changing boot entries. If the variable is unavailable or the image is in the usual directory, there is no warning. Check which image the machine actually starts before assuming a rebuild will update the prompt. Keep any custom kernel and recovery entry intact.
 
-For a pinned kernel, check with the image maintainer about a [systemd-stub companion file](https://man.archlinux.org/man/systemd-stub.7.en) for that specific image. A compatible add-on can supply the three visual files while preserving the kernel, its drivers and the native password controls. The standard installer does not create or remove custom EFI companions. Verify the embedded layout, kernel version and platform signing requirements before using one.
+For a pinned kernel, check with the image maintainer about a [systemd-stub companion file](https://man.archlinux.org/man/systemd-stub.7.en) for that specific image. A compatible add-on can supply the three visual files while preserving the kernel, its drivers and the native password model. The standard installer does not create or remove custom EFI companions. Verify the embedded layout, kernel version and platform signing requirements before using one.
 
 ## How it works
 
-- **Disk unlock.** A [build hook](../boot/initcpio) adds a [patched copy](../boot/splash.patch) of Omarchy’s layout, [StoneFrame.qml](../boot/StoneFrame.qml) and the [glyph mask](../scene/stones.png) to the boot image. The native password model, keyboard handlers, disk-unlock program and console fallback stay in place. The artwork uses software rendering. The extension copies no user wallpaper, credentials or desktop captures into the image.
+- **Disk unlock.** A [build hook](../boot/initcpio) adds a [patched copy](../boot/splash.patch) of Omarchy’s layout, [StoneFrame.qml](../boot/StoneFrame.qml) and the [glyph mask](../scene/stones.png) to the boot image. The layout ignores reveal actions and draws dots. The native password model, input method, submission, disk-unlock program and console fallback stay in place. Masking limits what is displayed. QML strings can still exist in process memory. The artwork uses software rendering. The extension copies no user wallpaper, credentials or desktop captures into the image.
 - **Login.** A [greetd drop-in](../boot/greetd.conf) makes a read-only replacement layout visible inside the service’s mount namespace. The [preparation helper](../boot/prepare-greeter) checks compatibility first. The login controller, PAM files and greetd configuration stay in place. Both prompts use Omarchy’s existing splash palette, including theme changes that Omarchy exports to the system.
 - **Desktop.** A [UWSM environment file](../boot/uwsm-env) gives the chosen account a [Quickshell wrapper](../boot/quickshell). Only Omarchy’s exact startup-cover invocation selects the [adapted cover](../boot/startup-cover.patch). Other invocations pass through to the packaged Quickshell. The desktop keeps its normal ready signal, first-setup image and ten-second fallback. The [transition](../boot/StartupPassage.qml) loads the current still wallpaper after sign-in. A missing, late or video background opens directly onto the live desktop. No extra authentication happens during this animation.
 - **Motion.** The desktop honors the same `~/.config/omarchy/three-stones-motion` settings as the lock. Use `off` for a simple fade, `system` to respect reduced motion or `on` for the full passage. The default is `on`.
@@ -82,10 +111,10 @@ The installer refuses conflicting files. It publishes the removal tool and file 
 
 ## Removal
 
-From an unlocked session or a text console, run the installed copy. This works after deleting the repository or the shell plugin.
+Remove any separately installed EFI companion with its own tool first. From an unlocked session or a text console, run the installed copy. This works after deleting the repository or the shell plugin.
 
 ```bash
-sudo /usr/bin/python3 -I /usr/local/share/omarchy-three-stones/install.py remove
+sudo /usr/bin/python3 -I -S /usr/local/share/omarchy-three-stones/install.py remove
 ```
 
 Wait for a successful stock rebuild, then reboot. The session lock and its motion preference are independent. To update the extension, remove the installed copy first, review the new checkout, rerun the tests, and install it again. A plugin update alone never rewrites boot images.
@@ -96,11 +125,7 @@ After an Omarchy update, rerun `status`. If a pinned file changes, the next boot
 
 **Keep the computer running until the stock rebuild succeeds.** Check available space and correct the reported problem. Then rerun the same `remove` command. Starting with 1.3.1, removal checks every remaining file before disconnecting the hooks. It rebuilds the stock boot images and reloads systemd before deleting the artwork, installer and finally the inventory. A retry accepts files already removed. It stops on changed files, permissions, links or incomplete inventory records.
 
-If only the inventory remains, or the installed tool predates 1.3.1, use the newer tool from a reviewed checkout of this repository. From the repository root run
-
-```bash
-sudo /usr/bin/python3 -I boot/install.py remove
-```
+If only the inventory remains, or the installed tool predates 1.3.1, run the [verified administrator copy](#verify-the-administrator-copy) with `action=remove`. The recovery command uses the original inventory on the system.
 
 Inspect any flagged modifications and preserve your edits before retrying. If an older interrupted removal lost `installed.sha256` while integration files remain, neither tool can verify ownership. Restore the matching inventory from a backup or use the pre-install snapshot. Never substitute an inventory from a different installation.
 
@@ -113,4 +138,4 @@ Inspect any flagged modifications and preserve your edits before retrying. If an
 
 ## Verification scope
 
-The screenshots use isolated Quickshell windows and dummy input. The layouts were exercised on headless Wayland at standard, HiDPI and portrait sizes. Tests covered typed input, visibility, keyboard layout selection, dismissal, progress, the desktop reveal, reduced effects, missing wallpaper, first setup, and timeout. A staged mkinitcpio build verified the included graphics and unchanged stock controllers. These checks do not exercise a real passphrase, PAM authentication or a cold boot on your hardware.
+The screenshots use isolated Quickshell windows and dummy input. The layouts were exercised on headless Wayland at standard, HiDPI and portrait sizes. Tests covered typed input, masking, keyboard layout selection, dismissal, progress, the desktop reveal, reduced effects, missing wallpaper, first setup, and timeout. A staged mkinitcpio build verified the included graphics and unchanged stock controllers. These checks do not exercise a real passphrase, PAM authentication or a cold boot on your hardware.

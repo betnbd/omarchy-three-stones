@@ -2,13 +2,95 @@
 """Stage, exercise and remove the extension in disposable directories only."""
 
 from contextlib import redirect_stderr
+from hashlib import sha256
 from io import StringIO
 import os
 from pathlib import Path
 import runpy
+from shutil import copyfile
 import subprocess
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 from unittest.mock import patch
+
+
+# Reviewed outputs, independent of any checksums the installer generates.
+LAYOUTS = {
+    "boot": "08a08f159dcacca95570de123622c7e48db35e38674cf004e67d0cf83d4c4f1b",
+    "greeter": "4b67ca6ba06185ab627b3e22d46ae42be7414a1d8e56f90c76f45659747aaefb",
+}
+FRAME = {
+    "StoneFrame.qml": "b1e31779026340e8b96bff0bae7b012d673d609fc896a66bc03a7ce49f00dd59",
+    "stones.png": "a6404ecd361f0dfe782be6ab42b103641fc20eb1141ed1c45e27c5c3af109694",
+}
+
+
+def test_layouts(bundle, stock):
+    # Keep the stock hidden input and compose handler. The only changes in
+    # key handling remove the reveal shortcuts and their timeout updates.
+    input_start = '  TextInput {'
+    input_end = '      text = ""\n    }'
+    pressed = '    Keys.onPressed:'
+    native_input = stock[stock.index(input_start):stock.index(input_end) + len(input_end)]
+    native_keys = stock[stock.index(pressed):].replace(
+        '      if (action === "toggleReveal") {\n'
+        '        window.reveal(!window.password.revealed)\n'
+        '      } else if (action === "nextLayout") {',
+        '      if (action === "nextLayout") {'
+    ).replace(
+        '        window.password.touchReveal()\n'
+        '      } else if (action === "reveal") {\n'
+        '        window.reveal(true, true)\n', ''
+    )
+    for target, expected in LAYOUTS.items():
+        data = (bundle / target / "Splash.qml").read_bytes()
+        layout = data.decode()
+        assert layout.count(input_start) == 1 and layout.count(native_input) == 1
+        assert layout[layout.index(pressed):] == native_keys
+        assert "reveal" not in layout.lower() and "Eye {" not in layout
+        assert "text: window.password.text" not in layout
+        assert sha256(data).hexdigest() == expected, f"Review changed {target}/Splash.qml"
+    # The same controls run in both contexts exercised by the Qt fixture.
+    assert (bundle / "boot/Splash.qml").read_bytes().replace(
+        b'Qt.resolvedUrl("StoneFrame.qml")',
+        b'"file:///usr/local/share/omarchy-three-stones/frame/StoneFrame.qml"'
+    ) == (bundle / "greeter/Splash.qml").read_bytes()
+    for target in ("frame", "desktop"):
+        for name, expected in FRAME.items():
+            assert sha256((bundle / target / name).read_bytes()).hexdigest() == expected, name
+
+
+def test_masks_offscreen(tmp, bundle, stock):
+    # Optional QtTest coverage. Keep the real controls and stock models but
+    # replace the exclusive Wayland surface with an ordinary offscreen item.
+    runner = Path("/usr/lib/qt6/bin/qmltestrunner")
+    if not runner.is_file() or not Path("/usr/lib/qt6/qml/QtTest/qmldir").is_file():
+        print("Skipping optional offscreen prompt tests (QtTest unavailable).")
+        return
+    test = tmp / "qt"
+    test.mkdir(mode=0o700)
+    layout = (bundle / "boot/Splash.qml").read_text()
+    layout = layout.replace("import Quickshell\nimport Quickshell.Wayland\n", "")
+    layout = layout.replace("PanelWindow {", "Rectangle {")
+    layout = (layout[:layout.index("  anchors {")] + "  anchors.fill: parent\n" +
+              layout[layout.index("  color: colors.background"):])
+    layout = layout.replace("  id: window\n", """  id: window
+  property alias dotCount: dots.count
+  property alias inputItem: inputTarget
+  property alias fieldItem: field
+  property alias layoutButton: layoutIndicator
+""")
+    layout = layout.replace("    Repeater {\n      // Count", "    Repeater {\n      id: dots\n      // Count")
+    layout = layout.replace("  TextInput {\n", "  TextInput {\n    id: inputTarget\n")
+    (test / "TestSplash.qml").write_text(layout)
+    for name in ("Password.qml", "Layouts.qml", "Lock.qml", "Keyboard.qml"):
+        copyfile(stock.parent / name, test / name)
+    for name in FRAME:
+        copyfile(bundle / "frame" / name, test / name)
+    copyfile(Path(__file__).with_name("tst_masked.qml"), test / "tst_masked.qml")
+    env = {"PATH": "/usr/bin", "HOME": str(tmp), "XDG_RUNTIME_DIR": str(tmp),
+           "QT_QPA_PLATFORM": "offscreen", "QT_QUICK_BACKEND": "software"}
+    subprocess.run([runner, "-input", test], env=env, check=True, timeout=30)
 
 
 def expect_failure(callback):
@@ -17,6 +99,44 @@ def expect_failure(callback):
     except (RuntimeError, OSError):
         return
     raise AssertionError("operation should have failed")
+
+
+def test_sources(api, tmp):
+    # Treat the test directory's owner as the administrator. Exercise the
+    # actual validation logic without changing ownership or invoking sudo.
+    here, scene = tmp / "boot", tmp / "scene"
+    here.mkdir(mode=0o700)
+    scene.mkdir(mode=0o700)
+    installer, asset = here / "install.py", scene / "stones.png"
+    installer.touch(mode=0o600)
+    asset.touch(mode=0o600)
+    trusted = api["trusted_source"]
+    check = api["check_sources"]
+    with patch.dict(check.__globals__, HERE=here, SCENE=scene,
+                    trusted_source=lambda path: trusted(path, tmp)):
+        check(True)
+        installer.chmod(0o664)
+        expect_failure(lambda: check(False))
+        installer.chmod(0o600)
+        asset.chmod(0o602)
+        expect_failure(lambda: check(True))
+        check(False)  # Recovery requires only a protected installer.
+        asset.chmod(0o600)
+        scene.chmod(0o770)
+        expect_failure(lambda: trusted(asset, tmp))
+        scene.chmod(0o700)
+        original = Path.lstat
+        foreign = SimpleNamespace(st_mode=asset.stat().st_mode, st_uid=0)
+        with patch.object(Path, "lstat", lambda p: foreign if p == asset else original(p)):
+            expect_failure(lambda: check(True))
+        (scene / "link").symlink_to(asset)
+        expect_failure(lambda: check(True))
+        (scene / "link").unlink()
+        redirected = tmp / "redirected"
+        redirected.symlink_to(scene)
+        expect_failure(lambda: trusted(redirected / asset.name, tmp))
+        (scene / "unexpected").mkdir()
+        expect_failure(lambda: check(True))
 
 
 def test_boot_image_warning():
@@ -53,8 +173,8 @@ def test_boot_image_warning():
 
 
 def run():
-    if os.geteuid() == 0:
-        raise SystemExit("Run the staging test as your ordinary account")
+    if os.geteuid() == 0 or not __debug__:
+        raise SystemExit("Run as an ordinary user with Python assertions enabled")
     boot = Path(__file__).resolve().parents[1] / "boot"
     api = runpy.run_path(str(boot / "install.py"))
     test_boot_image_warning()
@@ -62,20 +182,16 @@ def run():
     base = api["BASE"]
     with TemporaryDirectory() as tmp:
         tmp = Path(tmp)
+        test_sources(api, tmp)
         image = tmp / "stage"
         root = tmp / "test-root"
         root.mkdir()
         api["stage"](image, uid)
         files = api["inventory"](image)
         assert (image / api["COMMONS"]).resolve() == api["LINK"]
-        # The native TextInput, password actions and keyboard handling are unchanged.
-        marker = b"  TextInput {"
         stock = api["SPLASH"].read_bytes()
-        assert marker in stock
-        for target in ("greeter", "boot"):
-            decorated = (image / base / target / "Splash.qml").read_bytes()
-            assert decorated[decorated.index(marker):] == stock[stock.index(marker):]
-        assert b"file:///usr/local" not in (image / base / "boot/Splash.qml").read_bytes()
+        test_layouts(image / base, stock.decode())
+        test_masks_offscreen(tmp, image / base, api["SPLASH"])
 
         apply = lambda: None
         publish = lambda: api["publish"](root, image, apply)
@@ -177,13 +293,16 @@ warning() { printf '%s\\n' "$*" >&2; }
 add_file() { install -m "$3" "$1" "$BUILDROOT$2"; }
 """ + hook + "\nbuild\n"
         env = {"BUILDROOT": str(build), "PATH": "/usr/bin"}
-        subprocess.run(["/usr/bin/bash", "-c", shell], env=env, check=True)
+        build_command = ["/usr/bin/bash", "-c", shell]
+        subprocess.run(build_command, env=env, check=True)
         assert (ui / "Splash.qml").read_bytes() == (image / base / "boot/Splash.qml").read_bytes()
-        assert (ui / "stones.png").is_file() and (ui / "StoneFrame.qml").is_file()
+        for name, expected in FRAME.items():
+            assert sha256((ui / name).read_bytes()).hexdigest() == expected, name
         gdir = tmp / "runtime"
         gdir.mkdir()
         greeter = adapt(image / base / "prepare-greeter").replace("/run/omarchy-three-stones", str(gdir))
-        subprocess.run(["/usr/bin/sh", "-c", greeter], check=True)
+        prepare_command = ["/usr/bin/sh", "-c", greeter]
+        subprocess.run(prepare_command, env=env, check=True)
         assert (gdir / "Splash.qml").read_bytes() == (image / base / "greeter/Splash.qml").read_bytes()
 
         wrapper = adapt(image / base / "bin/quickshell").replace(
@@ -200,14 +319,33 @@ add_file() { install -m "$3" "$1" "$BUILDROOT$2"; }
         assert launch(args).endswith(str(image / base / "desktop/startup-cover.qml"))
         assert launch(["--help"]) == "--help"
         assert launch(["-p", str(api["COVER"])]).endswith(str(api["COVER"]))
-        # Simulate OS drift. No visuals should override the stock handling.
+        # A changed layout or either shared asset must leave the native UI
+        # untouched. Start each simulated build with the stock layout only.
         (gdir / "Splash.qml").unlink()
         (ui / "Splash.qml").write_bytes(stock)
+        for name in FRAME:
+            (ui / name).unlink()
+
+        def check_fallback(component):
+            if component != "greeter":
+                subprocess.run(build_command, env=env, check=True, capture_output=True)
+                assert (ui / "Splash.qml").read_bytes() == stock
+                assert all(not (ui / name).exists() for name in FRAME)
+            if component != "boot":
+                subprocess.run(prepare_command, env=env, check=True, capture_output=True)
+                assert not (gdir / "Splash.qml").exists()
+
+        for component, names in (("boot", ["Splash.qml"]), ("greeter", ["Splash.qml"]), ("frame", FRAME)):
+            for name in names:
+                path = image / base / component / name
+                before = path.read_bytes()
+                path.write_bytes(before + b"changed")
+                check_fallback(component)
+                path.write_bytes(before)
+
+        # Simulate OS drift. No visuals should override the stock handling.
         (image / base / "stock.sha256").write_text("0" * 64 + "  /dev/null\n")
-        subprocess.run(["/usr/bin/bash", "-c", shell], env=env, check=True)
-        subprocess.run(["/usr/bin/sh", "-c", greeter], check=True)
-        assert (ui / "Splash.qml").read_bytes() == stock
-        assert not (gdir / "Splash.qml").exists()
+        check_fallback("stock")
         assert launch(args).endswith(str(api["COVER"]))
         print("Three Stones staging, rollback, stock input and drift tests passed.")
 

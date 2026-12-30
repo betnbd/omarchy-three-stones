@@ -6,6 +6,7 @@ stock="${OMARCHY_PATH:-/usr/share/omarchy}/shell/plugins/lock"
 fail() { printf 'Three Stones: %s\n' "$*" >&2; exit 1; }
 command -v omarchy >/dev/null || fail 'Omarchy is required.'
 command -v jq >/dev/null || fail 'jq is required.'
+bash "$root/tests/verify-scene.sh"
 omarchy plugin validate "$root"
 jq -e '.id == "io.github.betnbd.three-stones" and .kinds == ["service"]
   and .entryPoints.service == "scene/ThreeStones.qml" and .keepLoaded
@@ -21,9 +22,6 @@ printf '%s\n' "$delta" | cmp -s - "$root/tests/wallpaper.diff" ||
 for file in FingerprintModel.js poster.sh; do
   cmp -s "$root/scene/$file" "$stock/$file" ||
     fail "$file differs from the packaged lock or is missing. Use omarchy.lock until reviewed."
-done
-for asset in LockView.qml StoneGate.qml StonePalette.qml Arrival.qml stones.png passage.frag passage.frag.qsb; do
-  [[ -s "$root/scene/$asset" ]] || fail "Missing scene/$asset."
 done
 [[ -r /etc/pam.d/omarchy-lock-password ]] || fail 'Omarchy password PAM configuration missing.'
 bash "$root/tests/verify-shader.sh" --if-available

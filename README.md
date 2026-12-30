@@ -37,7 +37,7 @@ omarchy-shell lock status
 
 Confirm that `passwordPam` is `true` and `realScreens` is positive before locking. If either check fails, restore the built-in lock with `omarchy plugin enable omarchy.lock` while the desktop is still unlocked.
 
-For a visual preview, run `omarchy-shell lock preview`. Click to dismiss it, or run `omarchy-shell lock hidePreview` from another terminal. The preview ignores typing. Use the normal lock shortcut to try the full transition.
+For a visual preview, run `omarchy-shell lock preview`. Click to dismiss it, or run `omarchy-shell lock hidePreview` from another terminal. The preview replaces the password field with **PREVIEW · SESSION UNLOCKED**, ignores typing and closes when locking starts. Never enter a password in a preview. Use the normal lock shortcut to try the full transition.
 
 ## Optional boot and login
 
@@ -49,7 +49,7 @@ Omarchy keeps its own disk unlock and account login prompts. The startup cover h
 
 Read the [installation, compatibility and recovery guide](docs/boot.md) before installing. Upgrading or removing the session lock leaves this extension in place. To remove the system extension, follow the [separate removal steps](docs/boot.md#removal).
 
-Version 1.3.1 makes [removal and rollback resumable](docs/boot.md#interrupted-removal-or-rollback). Updating the session plugin leaves the installed system extension in place.
+Version 1.3.2 keeps disk and account passwords masked across displays. The extension retains [resumable removal and rollback](docs/boot.md#interrupted-removal-or-rollback). Updating the session plugin leaves previously installed boot and login code in place. Follow the [system extension instructions](docs/boot.md#inspect-and-install) to upgrade it.
 
 If you see the [original password prompt followed by the Three Stones animation](docs/boot.md#original-disk-prompt-followed-by-the-three-stones-animation), check which kernel image your firmware starts. A custom boot image can sit outside Omarchy’s rebuild process.
 
@@ -89,7 +89,7 @@ The optional motion preference stays in your configuration. You can delete that 
 - [StonePalette.qml](scene/StonePalette.qml) maps the theme onto the 4K glyph mask. [StoneGate.qml](scene/StoneGate.qml) shares it between the opaque lock and the desktop overlay.
 - [ThreeStones.qml](scene/ThreeStones.qml) listens for the service’s unlock event. [Arrival.qml](scene/Arrival.qml) scales the wallpaper. [passage.frag](scene/passage.frag) projects the stone faces and opens the center.
 
-The [local checks](tests/check.sh) verify the full difference between the bundled and installed services against the reviewed wallpaper patch and validate the manifest and assets without locking the session. They do not exercise PAM or prove the plugin is secure.
+The [local checks](tests/check.sh) verify the full difference between the bundled and installed services against the reviewed wallpaper patch and compare every scene file to a [reviewed digest list](tests/scene.sha256). They check preview behavior and validate the manifest without locking the session. A local digest list can change along with the code. Get the release from a trusted source. They do not exercise PAM or prove the plugin is secure.
 
 ## Verify the shader
 

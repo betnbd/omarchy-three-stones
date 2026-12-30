@@ -15,6 +15,7 @@ Item {
   property string passwordText: ""
   property bool syncingPasswordText: false
   property bool viewReady: false
+  property bool preview: false
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
   readonly property int fieldWidth: Math.floor(Math.min(gate.gap * 0.84, 304 * gate.unit))
@@ -80,7 +81,10 @@ Item {
     }
   }
   onInputEnabledChanged: {
-    if (inputEnabled) Qt.callLater(forcePasswordFocus)
+    if (inputEnabled) {
+      preview = false
+      Qt.callLater(forcePasswordFocus)
+    }
   }
 
   // A VT switch, which the NVIDIA driver forces around every suspend, takes the
@@ -88,6 +92,9 @@ Item {
   // when the keyboard returns, so typing went nowhere until the field was clicked.
   Window.onActiveFocusItemChanged: Qt.callLater(restorePasswordFocus)
   Component.onCompleted: {
+    // The stock preview starts with input disabled for its entire lifetime.
+    // Disabling input while a real lock closes must never show this label.
+    preview = !inputEnabled
     viewReady = true
     if (loadBackground) syncClock()
     syncPasswordText()
@@ -169,13 +176,29 @@ Item {
 
     MouseArea {
       anchors.fill: parent
+      enabled: root.inputEnabled
       hoverEnabled: true
       onClicked: { root.wakeRequested(); root.forcePasswordFocus() }
       onPositionChanged: root.wakeRequested()
     }
 
+    Text {
+      visible: root.preview
+      anchors.centerIn: inputField
+      width: gate.gap * .91
+      textFormat: Text.PlainText
+      text: qsTr("PREVIEW · SESSION UNLOCKED\nClick to dismiss")
+      horizontalAlignment: Text.AlignHCenter
+      font.family: root.typeface
+      font.pixelSize: root.fieldFontSize
+      fontSizeMode: Text.HorizontalFit
+      minimumPixelSize: 9
+      color: gate.colors.ink
+    }
+
     Item {
       id: inputField
+      visible: root.inputEnabled
       width: root.fieldWidth
       height: root.fieldHeight
       anchors.horizontalCenter: parent.horizontalCenter
@@ -321,7 +344,7 @@ Item {
       anchors.top: inputField.bottom
       anchors.topMargin: Math.round(8 * gate.unit)
       anchors.horizontalCenter: inputField.horizontalCenter
-      visible: root.fingerprintConfigured && root.fingerprintUnavailable
+      visible: root.inputEnabled && root.fingerprintConfigured && root.fingerprintUnavailable
       text: Commons.I18n.t("lock.fingerprintUnavailable")
       color: gate.colors.warning
       font.family: root.typeface

@@ -8,7 +8,7 @@ import qs.Commons
 // delay in releasing the session lock. Motion lives entirely on the desktop.
 Service {
   id: service
-  Component.onCompleted: console.log("Three Stones 1.3.1 loaded")
+  Component.onCompleted: console.log("Three Stones 1.3.2 loaded")
 
   // The passage can run independently of the desktop's window effects.
   // This preference is live, and contains only on, off, or system.
@@ -20,6 +20,18 @@ Service {
   readonly property int passageTime: motion === "off" ? 0 : motion === "system" ? Style.duration(1100) : 1100
   property bool curtain: false
   property real distance: 0
+
+  // The stock preview is a desktop overlay. Close it as soon as locking
+  // starts and reject preview requests until the session is unlocked.
+  Connections {
+    target: service
+    function onSessionLockedChanged() {
+      if (service.sessionLocked) service.previewVisible = false
+    }
+    function onPreviewVisibleChanged() {
+      if (service.previewVisible && service.sessionLocked) service.previewVisible = false
+    }
+  }
 
   function clearCurtain() {
     journey.stop()

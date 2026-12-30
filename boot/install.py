@@ -121,7 +121,7 @@ def stage(root, uid):
     splash = patch(SPLASH, "splash.patch")
     prompt = b'Qt.resolvedUrl("StoneFrame.qml")'
     require(splash.count(prompt) == 1, "Unexpected boot artwork reference")
-    # Both stages retain the native controls. The greeter sees only a file
+    # Both stages use the same masked field. The greeter sees only a file
     # mount for Splash.qml. Its decorative Loader uses a system asset path.
     write(base / "boot/Splash.qml", splash)
     write(base / "greeter/Splash.qml", splash.replace(
@@ -163,6 +163,25 @@ def trusted_parents(path, root):
             st = parent.stat()
             require(parent.is_dir() and not st.st_mode & 0o022 and st.st_uid == root.stat().st_uid,
                     f"Unsafe directory {parent}")
+
+
+def trusted_source(path, root=ROOT):
+    """Only process a protected copy of the installer and its inputs."""
+    trusted_parents(path, root)
+    info = path.lstat()
+    require((stat.S_ISREG(info.st_mode) or stat.S_ISDIR(info.st_mode))
+            and info.st_uid == root.stat().st_uid and not info.st_mode & 0o022,
+            "Use the verified administrator-owned bundle described in docs/boot.md")
+
+
+def check_sources(install):
+    trusted_source(HERE / "install.py")
+    if install:
+        for directory in (HERE, SCENE):
+            trusted_source(directory)
+            for item in directory.iterdir():
+                trusted_source(item)
+                require(item.is_file(), "Unexpected directory in installation bundle")
 
 
 def verify(root, name, expected, *, partial):
@@ -247,7 +266,7 @@ def remove(root, apply):
         prune("")
     except BaseException:
         print("Removal interrupted. Inspect changed files, then retry remove before rebooting. "
-              "Use boot/install.py from the checkout if the installed tool is gone.",
+              "Use the verified recovery bundle in docs/boot.md if the installed tool is gone.",
               file=sys.stderr)
         raise
 
@@ -330,6 +349,7 @@ def main():
     require(os.geteuid() == 0, "Run install/remove with administrator privileges")
     require(sys.flags.isolated, "Invoke /usr/bin/python3 -I for privileged installation")
     os.chdir("/")
+    check_sources(args.action == "install")
     with open("/run/omarchy-three-stones.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         require(not Path("/var/lib/pacman/db.lck").exists(), "Wait for package updates to finish")
